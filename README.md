@@ -10,6 +10,12 @@
 
 > إذا لم تشتغل Actions تلقائياً: Actions ← Build APK ← Run workflow.
 
+## ما الجديد في هذه النسخة
+
+- **أيقونة التطبيق:** حرف B أبيض على خلفية حمراء، مولّدة تلقائياً من المجلد `assets/` أثناء البناء. لتغيير الشعار استبدل `assets/icon-only.png` و`icon-foreground.png` (مقاس 1024×1024).
+- **شاشة البداية (Splash):** `assets/splash.png`.
+- **التحميل:** في `www/index.html` لم يعد الموقع يعرض الرقم 0 أو "No posts yet" قبل وصول المنشورات. تظهر دائرة تحميل صغيرة في الـ Feed وفوق المنشورات في الصفحة الرئيسية، وتظهر كلمة Loading في أول صفحة قبل قبول الشروط، وبعد 12 ثانية تظهر رسالة "Connecting… check your internet".
+
 ## ملاحظات مهمة
 
 - **Firebase Auth**: أضف `localhost` في Firebase Console ← Authentication ← Settings ← Authorized domains، وإلا لن يعمل تسجيل الدخول داخل التطبيق.
