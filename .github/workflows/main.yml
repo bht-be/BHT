@@ -26,17 +26,75 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Native look (status bar and navigation bar match the app theme)
+        run: |
+          S=android/app/src/main/res/values/styles.xml
+          sed -i 's|<item name="android:background">@null</item>|&\n        <item name="android:statusBarColor">\#FD267A</item>\n        <item name="android:navigationBarColor">\#FFFFFF</item>\n        <item name="android:windowLightStatusBar">false</item>\n        <item name="android:windowLightNavigationBar">true</item>|' $S
+          grep -n "statusBarColor" $S || echo "WARNING: styles.xml was not patched"
+
+      - name: Dark mode bars plugin (status and navigation bar follow light/dark mode)
+        run: |
+          D=android/app/src/main/java/com/bht/app
+          mkdir -p $D
+          cp .github/native/BhtBarsPlugin.java $D/BhtBarsPlugin.java
+          cp .github/native/MainActivity.java $D/MainActivity.java
+
+      - name: Permissions (calls, voice messages, notifications)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in RECORD_AUDIO CAMERA MODIFY_AUDIO_SETTINGS VIBRATE POST_NOTIFICATIONS; do
+            sed -i "s|<application|<uses-permission android:name=\"android.permission.$P\" />\n    <application|" $M
+          done
+          sed -i 's|<application|<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application|' $M
+          grep -n "uses-permission" $M
+
+      - name: Version number and fixed signing key (lets a new APK install over the old one)
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          sed -i "s|versionCode 1$|versionCode ${{ github.run_number }}|" android/app/build.gradle
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "WARNING: DEBUG_KEYSTORE_B64 is not set, this APK gets a new signature"
+          fi
+
       - name: Generate app icon and splash
         run: npx capacitor-assets generate --android
 
       - name: Sync web files
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Add Maven mirror (avoids 429 Too Many Requests)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOG'
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+            }
+            repositories {
+              maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+            }
+          }
+          EOG
+
+      - name: Build debug APK (retry up to 4 times)
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for i in 1 2 3 4; do
+            echo "=== Attempt $i ==="
+            if ./gradlew assembleDebug --no-daemon; then
+              exit 0
+            fi
+            echo "Build failed, waiting before retry..."
+            sleep $((i * 40))
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
