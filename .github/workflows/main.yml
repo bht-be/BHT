@@ -36,8 +36,63 @@ jobs:
         run: |
           D=android/app/src/main/java/com/bht/app
           mkdir -p $D
-          cp .github/native/BhtBarsPlugin.java $D/BhtBarsPlugin.java
-          cp .github/native/MainActivity.java $D/MainActivity.java
+          cat > $D/BhtBarsPlugin.java <<'EOJ'
+          package com.bht.app;
+
+          import android.graphics.Color;
+          import android.view.Window;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          /* Lets the web app (light / dark mode) keep the status bar pink and recolor the navigation bar. */
+          @CapacitorPlugin(name = "BhtBars")
+          public class BhtBarsPlugin extends Plugin {
+              @PluginMethod
+              public void set(final PluginCall call) {
+                  final String statusColor = call.getString("statusColor", "#FD267A");
+                  final String navColor = call.getString("navColor", "#FFFFFF");
+                  final boolean lightStatus = Boolean.TRUE.equals(call.getBoolean("lightStatus", false));
+                  final boolean lightNav = Boolean.TRUE.equals(call.getBoolean("lightNav", true));
+                  getActivity().runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              Window w = getActivity().getWindow();
+                              w.setStatusBarColor(Color.parseColor(statusColor));
+                              w.setNavigationBarColor(Color.parseColor(navColor));
+                              WindowInsetsControllerCompat ctl = WindowCompat.getInsetsController(w, w.getDecorView());
+                              ctl.setAppearanceLightStatusBars(lightStatus);
+                              ctl.setAppearanceLightNavigationBars(lightNav);
+                              call.resolve();
+                          } catch (Exception e) {
+                              call.reject(String.valueOf(e.getMessage()));
+                          }
+                      }
+                  });
+              }
+          }
+          EOJ
+          cat > $D/MainActivity.java <<'EOJ'
+          package com.bht.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(BhtBarsPlugin.class);
+                  super.onCreate(savedInstanceState);
+                  /* pink status bar with white icons from the first screen */
+                  getWindow().setStatusBarColor(android.graphics.Color.parseColor("#FD267A"));
+                  androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
+              }
+          }
+          EOJ
 
       - name: Permissions (calls, voice messages, notifications)
         run: |
